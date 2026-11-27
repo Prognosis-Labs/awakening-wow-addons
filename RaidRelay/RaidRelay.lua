@@ -840,7 +840,7 @@ refreshPostButton = function()
   if refreshMenu then refreshMenu() end
 end
 
-local MODES = { leader = "Group leader", ml = "Master looter", always = "Anyone running it", never = "Nobody (just hide the lines)" }
+local MODES = { leader = "Group leader", ml = "Master looter", always = "Anyone running it", never = "Nobody (never send)" }
 local MODE_ORDER = { "leader", "ml", "always", "never" }
 
 local function testLine()
@@ -1026,10 +1026,10 @@ local function buildMenu()
     f.checks[#f.checks + 1] = c
     return c
   end
-  -- For guildmates who install RaidRelay only so its lines stay out of their chat.
-  local hide = check_("hideOnly", "I don't run loot: just hide RaidRelay's lines", -154)
+  -- For guildmates who don't run loot: their copy never posts. Hiding the lines is its own checkbox below.
+  local hide = check_("hideOnly", "Never send anything from my copy (I don't run loot)", -154)
   hide:SetScript("OnClick", function(self)
-    if self:GetChecked() then db.mode, db.hideLines = "never", true else db.mode = "leader" end
+    db.mode = self:GetChecked() and "never" or "leader"
     refreshMenu()
   end)
   label("ATTENDANCE", -188)
