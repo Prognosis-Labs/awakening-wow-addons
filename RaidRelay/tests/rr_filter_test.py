@@ -9,6 +9,8 @@ lua.execute(src.replace("local ADDON = ...", 'local ADDON = "RaidRelay"'))
 g = lua.globals()
 g.fire("ADDON_LOADED", "RaidRelay")
 f = g.filters["CHAT_MSG_GUILD"]
+assert g.RaidRelayDB.hideLines is False  # off by default
+g.RaidRelayDB.hideLines = True
 assert f is not None
 for line, hidden in [("[LOOT] Drakkisath: [Tome of the Lost] (id 1)", True), ("[AWARD] [x] (id 1) -> Xel (need roll)", True),
                      ("[ROSTER] Sync (1/1): A, B @1 Prognosis", True), ("[GEAR] Xel: 1=2", True),

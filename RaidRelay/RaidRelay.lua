@@ -25,7 +25,7 @@
 local ADDON = ...
 local PREFIX = "|cff59d6b2RaidRelay|r "
 local DEFAULTS = { enabled = true, mode = "leader", party = false, periodic = true, rcAwards = true, gargulAwards = true,
-                   drops = true, minQuality = 3, gearScan = false, postSound = true , popup = true , hideLines = true }
+                   drops = true, minQuality = 3, gearScan = false, postSound = true , popup = true , hideLines = false }
 local CHECK_EVERY = 20 * 60       -- seconds between timed checks
 local KEEP_NIGHTS = 20
 
@@ -841,7 +841,7 @@ refreshPostButton = function()
 end
 
 local MODES = { leader = "Group leader", ml = "Master looter", always = "Anyone running it", never = "Nobody (never send)" }
-local MODE_ORDER = { "leader", "ml", "always", "never" }
+local MODE_ORDER = { "leader", "ml", "always" }   -- "never" is the "I don't run loot" switch at the top of the menu
 
 local function testLine()
   if not IsInGuild() then say("|cffff5555Not sent:|r this character is not in a guild.") return end
@@ -960,10 +960,15 @@ refreshMenu = function()
     menu.detail:SetText(why .. "\n|cffaaaaaa" .. fix .. "|r")
   end
   db.minimapShow = not db.minimapHide
-  db.hideOnly = db.mode == "never"
+  local running = db.mode ~= "never"
+  if running then menu.full:Show() menu.lite:Hide() else menu.full:Hide() menu.lite:Show() end
+  menu:SetHeight(running and 760 or 236)
+  menu.runBtn:SetText(running and "|cff33ff99> I run loot <|r" or "I run loot")
+  menu.noRunBtn:SetText(running and "I don't run loot" or "|cff33ff99> I don't run loot <|r")
+  if running then menu.runBtn:LockHighlight() menu.noRunBtn:UnlockHighlight() else menu.noRunBtn:LockHighlight() menu.runBtn:UnlockHighlight() end
   for _, c in ipairs(menu.checks) do c:SetChecked(db[c.key] and true or false) end
   menu.quality:SetText(QUALITY_LABEL[db.minQuality] or "?")
-  menu.mode:SetText(MODES[db.mode] or "?")
+  menu.mode:SetText(MODES[running and db.mode or "leader"] or "?")
   local s = session()
   menu.start:SetText(#queue > 0 and ("Sync now (" .. #queue .. " waiting)") or (s and not s.ended) and "Sync now" or "Start raid night")
   if menu.clearBtn and not armedButtons[menu.clearBtn] then menu.clearBtn:SetEnabled(#queue > 0) end
@@ -973,7 +978,7 @@ end
 local function buildMenu()
   -- Same frame template as the Nameplates Info menu, which is known to work in this client.
   local f = CreateFrame("Frame", "RaidRelayMenu", UIParent, "BasicFrameTemplateWithInset")
-  f:SetSize(400, 710)
+  f:SetSize(400, 760)
   f:SetPoint("CENTER")
   f:SetFrameStrata("DIALOG")
   f:SetToplevel(true)
@@ -985,26 +990,48 @@ local function buildMenu()
   local title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   title:SetPoint("TOP", 0, -5) title:SetText("RaidRelay")
 
-  local head = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  -- The big switch: running loot shows everything below; not running loot shows only what a raider needs.
+  local function bigButton(text, point, x, onClick)
+    local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    b:SetSize(176, 28) b:SetPoint("TOP" .. point, x, -30) b:SetText(text)
+    b:SetScript("OnClick", function() onClick() refreshMenu() end)
+    return b
+  end
+  f.runBtn = bigButton("I run loot", "LEFT", 20, function() if db.mode == "never" then db.mode = "leader" end end)
+  f.noRunBtn = bigButton("I don't run loot", "RIGHT", -20, function() db.mode = "never" end)
+
+  local lite = CreateFrame("Frame", nil, f)
+  lite:SetPoint("TOPLEFT", 0, -64) lite:SetPoint("BOTTOMRIGHT")
+  f.lite = lite
+  local liteText = lite:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  liteText:SetPoint("TOPLEFT", 20, -8) liteText:SetWidth(360) liteText:SetJustifyH("LEFT")
+  liteText:SetText("Your copy never sends anything. The raid leader's copy does the relaying for the loot bot.")
+
+  -- Everything for whoever runs loot. Offsets below are inside this frame, which starts under the switch.
+  local full = CreateFrame("Frame", nil, f)
+  full:SetPoint("TOPLEFT", 0, -34) full:SetPoint("BOTTOMRIGHT")
+  f.full = full
+
+  local head = full:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   head:SetPoint("TOPLEFT", 20, -40) head:SetText("STATUS")
-  f.state = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+  f.state = full:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
   f.state:SetPoint("TOPLEFT", 20, -54)
-  f.detail = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.detail = full:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   f.detail:SetPoint("TOPLEFT", 20, -76) f.detail:SetWidth(360) f.detail:SetJustifyH("LEFT") f.detail:SetJustifyV("TOP")
   f.detail:SetHeight(44)
 
   local function label(text, y)
-    local s = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    local s = full:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     s:SetPoint("TOPLEFT", 20, y) s:SetText(text)
   end
   local function cycle(y, onClick)
-    local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    local b = CreateFrame("Button", nil, full, "UIPanelButtonTemplate")
     b:SetSize(200, 22) b:SetPoint("TOPLEFT", 180, y + 5)
     b:SetScript("OnClick", function() onClick() refreshMenu() end)
     return b
   end
   local function button(text, w, point, x, y, onClick)
-    local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    local b = CreateFrame("Button", nil, full, "UIPanelButtonTemplate")
     b:SetSize(w, 24) b:SetPoint(point, x, y) b:SetText(text)
     b:SetScript("OnClick", function() onClick() refreshMenu() end)
     return b
@@ -1016,8 +1043,8 @@ local function buildMenu()
   end)
 
   f.checks = {}
-  local function check_(key, text, y)
-    local c = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+  local function check_(key, text, y, parent)
+    local c = CreateFrame("CheckButton", nil, parent or full, "UICheckButtonTemplate")
     c:SetSize(24, 24) c:SetPoint("TOPLEFT", 16, y)
     c.key = key
     local s = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -1026,12 +1053,6 @@ local function buildMenu()
     f.checks[#f.checks + 1] = c
     return c
   end
-  -- For guildmates who don't run loot: their copy never posts. Hiding the lines is its own checkbox below.
-  local hide = check_("hideOnly", "Never send anything from my copy (I don't run loot)", -154)
-  hide:SetScript("OnClick", function(self)
-    db.mode = self:GetChecked() and "never" or "leader"
-    refreshMenu()
-  end)
   label("ATTENDANCE", -188)
   check_("enabled", "Track attendance (sent to the bot when you Sync)", -200)
   check_("periodic", "Also check every 20 minutes, not only at boss kills", -224)
@@ -1043,16 +1064,22 @@ local function buildMenu()
   f.quality = cycle(-354, function() db.minQuality = db.minQuality >= 4 and 2 or db.minQuality + 1 end)
   label("GEAR", -384)
   check_("gearScan", "Scan gear automatically (first boss kill, joiners, raid end)", -396)
-  f.gear = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.gear = full:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   f.gear:SetPoint("TOPLEFT", 44, -422) f.gear:SetWidth(330) f.gear:SetJustifyH("LEFT")
   label("OTHER", -444)
   check_("party", "Also run in 5-player groups (for testing)", -456)
-  local mm = check_("minimapShow", "Show minimap button", -480)
   -- the minimap checkbox is stored as "hide", so map it
-  mm:SetScript("OnClick", function() SlashCmdList.RAIDRELAY("minimap") refreshMenu() end)
+  local function minimapBox(y, parent)
+    local mm = check_("minimapShow", "Show minimap button", y, parent)
+    mm:SetScript("OnClick", function() SlashCmdList.RAIDRELAY("minimap") refreshMenu() end)
+  end
+  minimapBox(-480)
   check_("popup", "Pop up a Sync box when drops or awards are waiting", -504)
   check_("postSound", "Play a coin sound with it", -528)
   check_("hideLines", "Hide RaidRelay's lines in my chat window", -552)
+  -- the raider's view: just these two
+  check_("hideLines", "Hide RaidRelay's lines in my chat window", -54, lite)
+  minimapBox(-78, lite)
 
   f.start = button("Start raid night", 175, "BOTTOMLEFT", 20, 46, function() sync() end)
   button("End raid night", 175, "BOTTOMRIGHT", -20, 46, function() endNight(true) flush() end)
