@@ -1,8 +1,11 @@
-# Push a tag like raidrelay-v2.8.0 and this attaches a ready-to-install RaidRelay zip to a GitHub release.
+# Whenever RaidRelay's version (in RaidRelay.toc) changes on main, this makes a GitHub release
+# called raidrelay-v<version> with a ready-to-install zip attached. Nothing to do by hand.
 name: Release RaidRelay
 on:
   push:
-    tags: ["raidrelay-v*"]
+    branches: [main]
+    paths: ["RaidRelay/**", ".github/workflows/release.yml"]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -10,14 +13,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check the version in the .toc matches the tag
-        run: |
-          want="${GITHUB_REF_NAME#raidrelay-v}"
-          have=$(sed -n 's/^## Version: *//p' RaidRelay/RaidRelay.toc | tr -d '\r')
-          [ "$want" = "$have" ] || { echo "Tag says $want but RaidRelay.toc says $have"; exit 1; }
-      - name: Build the zip
-        run: zip -qr "RaidRelay-${GITHUB_REF_NAME#raidrelay-v}.zip" RaidRelay -x 'RaidRelay/tests/*'
-      - name: Publish the release
+      - name: Read the version
+        id: v
+        run: echo "version=$(sed -n 's/^## Version: *//p' RaidRelay/RaidRelay.toc | tr -d '\r')" >> "$GITHUB_OUTPUT"
+      - name: Release it if it's new
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" RaidRelay-*.zip --title "RaidRelay ${GITHUB_REF_NAME#raidrelay-v}" --notes "Unzip and put the RaidRelay folder in World of Warcraft/_forever_/Interface/AddOns/."
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          tag="raidrelay-v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag already released"; exit 0; fi
+          zip -qr "RaidRelay-$VERSION.zip" RaidRelay -x 'RaidRelay/tests/*'
+          gh release create "$tag" "RaidRelay-$VERSION.zip" --target "$GITHUB_SHA" --title "RaidRelay $VERSION" \
+            --notes "Unzip and put the RaidRelay folder in World of Warcraft/_forever_/Interface/AddOns/. Or install Awakening RaidRelay from CurseForge to get updates automatically."
