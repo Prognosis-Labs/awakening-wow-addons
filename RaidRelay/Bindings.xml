@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="RAIDRELAY_POST" header="RAIDRELAY">
+		RaidRelay_PostNow()
+	</Binding>
+</Bindings>

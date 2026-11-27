@@ -1,0 +1,23 @@
+# Push a tag like raidrelay-v2.8.0 and this attaches a ready-to-install RaidRelay zip to a GitHub release.
+name: Release RaidRelay
+on:
+  push:
+    tags: ["raidrelay-v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the version in the .toc matches the tag
+        run: |
+          want="${GITHUB_REF_NAME#raidrelay-v}"
+          have=$(sed -n 's/^## Version: *//p' RaidRelay/RaidRelay.toc | tr -d '\r')
+          [ "$want" = "$have" ] || { echo "Tag says $want but RaidRelay.toc says $have"; exit 1; }
+      - name: Build the zip
+        run: zip -qr "RaidRelay-${GITHUB_REF_NAME#raidrelay-v}.zip" RaidRelay -x 'RaidRelay/tests/*'
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" RaidRelay-*.zip --title "RaidRelay ${GITHUB_REF_NAME#raidrelay-v}" --notes "Unzip and put the RaidRelay folder in World of Warcraft/_forever_/Interface/AddOns/."
