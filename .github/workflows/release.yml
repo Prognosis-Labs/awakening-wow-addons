@@ -1,7 +1,7 @@
 # Whenever RaidRelay's version (in RaidRelay.toc) changes on main, this:
 #   1. makes a GitHub release called raidrelay-v<version> with a ready-to-install zip, and
 #   2. uploads that same zip to CurseForge (project "Awakening RaidRelay", ID 1835280).
-# Nothing to do by hand. The CurseForge step needs the repo secret CF_API_TOKEN
+# Nothing to do by hand. The CurseForge step needs the repo secret CURSEFORGE_API_TOKEN
 # (a CurseForge API token: curseforge.com > profile > Settings > API tokens).
 #
 # To push the current version to CurseForge again (for example to catch it up),
@@ -51,7 +51,7 @@ jobs:
       - name: Upload to CurseForge
         if: steps.gh.outputs.new == 'true' || inputs.force_curseforge == true
         env:
-          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN || secrets.CF_API_TOKEN }}
           # Optional repo variable: comma-separated CurseForge game version IDs, to skip the lookup below.
           CF_GAME_VERSION_IDS: ${{ vars.CF_GAME_VERSION_IDS }}
           VERSION: ${{ steps.v.outputs.version }}

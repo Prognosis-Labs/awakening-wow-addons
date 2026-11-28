@@ -74,7 +74,7 @@ def main():
     zip_path = sys.argv[1]
     token = os.environ.get("CF_API_TOKEN", "").strip()
     if not token:
-        fail("The CF_API_TOKEN repo secret isn't set, so nothing was uploaded to CurseForge.")
+        fail("The CURSEFORGE_API_TOKEN repo secret isn't set, so nothing was uploaded to CurseForge.")
     version = os.environ["VERSION"]
     project = os.environ.get("CF_PROJECT_ID", "1835280")
     metadata = {
