@@ -10,7 +10,7 @@ The in-game half of our loot council setup. The raid leader runs it: after a bos
 
 ### Install
 
-- **CurseForge / WowUp:** search for **Awakening RaidRelay** (once it's approved), and you'll get updates automatically.
+- **CurseForge / WowUp:** search for **Awakening RaidRelay** and you'll get updates automatically. Every new version is uploaded there automatically, at the same time as the GitHub release.
 - **By hand:** download the zip from the newest [release](../../releases), unzip it, and put the `RaidRelay` folder in `World of Warcraft/_forever_/Interface/AddOns/`.
 
 Everything is in the menu (left-click the minimap button). See [RaidRelay/README.md](RaidRelay/README.md) for the details.

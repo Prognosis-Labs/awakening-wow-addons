@@ -1,13 +1,26 @@
-# Whenever RaidRelay's version (in RaidRelay.toc) changes on main, this makes a GitHub release
-# called raidrelay-v<version> with a ready-to-install zip attached. Nothing to do by hand.
+# Whenever RaidRelay's version (in RaidRelay.toc) changes on main, this:
+#   1. makes a GitHub release called raidrelay-v<version> with a ready-to-install zip, and
+#   2. uploads that same zip to CurseForge (project "Awakening RaidRelay", ID 1835280).
+# Nothing to do by hand. The CurseForge step needs the repo secret CF_API_TOKEN
+# (a CurseForge API token: curseforge.com > profile > Settings > API tokens).
+#
+# To push the current version to CurseForge again (for example to catch it up),
+# run this workflow from the Actions tab with "Upload to CurseForge even if already released" ticked.
 name: Release RaidRelay
 on:
   push:
     branches: [main]
-    paths: ["RaidRelay/**", ".github/workflows/release.yml"]
+    paths: ["RaidRelay/**", ".github/workflows/release.yml", ".github/scripts/**"]
   workflow_dispatch:
+    inputs:
+      force_curseforge:
+        description: "Upload to CurseForge even if this version is already released on GitHub"
+        type: boolean
+        default: false
 permissions:
   contents: write
+env:
+  CF_PROJECT_ID: "1835280"
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -17,13 +30,30 @@ jobs:
         id: v
         run: |
           echo "version=$(sed -n 's/^## Version: *//p' RaidRelay/RaidRelay.toc | tr -d '\r')" >> "$GITHUB_OUTPUT"
-      - name: Release it if it's new
+          echo "interface=$(sed -n 's/^## Interface: *//p' RaidRelay/RaidRelay.toc | tr -d '\r')" >> "$GITHUB_OUTPUT"
+      - name: Build the zip
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: zip -qr "RaidRelay-$VERSION.zip" RaidRelay -x 'RaidRelay/tests/*' 'RaidRelay/README.md'
+      - name: GitHub release (if it's new)
+        id: gh
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.v.outputs.version }}
         run: |
           tag="raidrelay-v$VERSION"
-          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag already released"; exit 0; fi
-          zip -qr "RaidRelay-$VERSION.zip" RaidRelay -x 'RaidRelay/tests/*'
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag already released on GitHub"; echo "new=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           gh release create "$tag" "RaidRelay-$VERSION.zip" --target "$GITHUB_SHA" --title "RaidRelay $VERSION" \
             --notes "Unzip and put the RaidRelay folder in World of Warcraft/_forever_/Interface/AddOns/. Or install Awakening RaidRelay from CurseForge to get updates automatically."
+          echo "new=true" >> "$GITHUB_OUTPUT"
+      - name: Upload to CurseForge
+        if: steps.gh.outputs.new == 'true' || inputs.force_curseforge == true
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          # Optional repo variable: comma-separated CurseForge game version IDs, to skip the lookup below.
+          CF_GAME_VERSION_IDS: ${{ vars.CF_GAME_VERSION_IDS }}
+          VERSION: ${{ steps.v.outputs.version }}
+          INTERFACE: ${{ steps.v.outputs.interface }}
+        run: python3 .github/scripts/curseforge_upload.py "RaidRelay-$VERSION.zip"
