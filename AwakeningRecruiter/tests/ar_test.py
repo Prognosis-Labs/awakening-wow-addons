@@ -80,6 +80,7 @@ T.Whisper(T.results()[2]) -- inside cooldown: refused
 assert(#whispers == 1, "cooldown")
 now = 2004; T.Whisper(T.results()[2]); assert(#whispers == 2)
 assert(d.contacted["Bearman"] and d.contacted["Treeguy"], "remembered")
+assert(T.Fill("Hi {first}, {name}!", {name="Thrall Saurfang-Realm", class="DRUID"}) == "Hi Thrall, Thrall Saurfang!", T.Fill("Hi {first}, {name}!", {name="Thrall Saurfang-Realm", class="DRUID"}))
 -- mark/unmark by hand
 local other = {name="Outsider", class="HUNTER", level=60}
 T.ToggleMarked(other); assert(d.contacted["Outsider"] and d.contacted["Outsider"].via == "marked", "marked")

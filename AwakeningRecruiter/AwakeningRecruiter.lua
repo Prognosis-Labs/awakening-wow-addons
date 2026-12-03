@@ -7,7 +7,7 @@
 -- (from this addon or by hand) is remembered and marked, so nobody gets whispered twice.
 
 local ADDON = ...
-local VERSION = "1.0.2"
+local VERSION = "1.0.3"
 
 local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 local CLASS_NAME = {
@@ -19,7 +19,7 @@ local RACES = {
 	Alliance = { "Human", "Dwarf", "Night Elf", "Gnome" },
 }
 
-local INTRO = "Hey {name}! <Awakening> is a Horde raiding guild: 20-man Mon/Tue 8:45 PM ET from Dec 9, plus 10-mans. "
+local INTRO = "Hey {first}! <Awakening> is a Horde raiding guild: 20-man Mon/Tue 8:45 PM ET from Dec 9, plus 10-mans. "
 local DEFAULT_MESSAGES = {
 	DRUID = INTRO .. "We're looking for a Feral tank and a Boomkin. Interested? Happy to answer questions.",
 	HUNTER = INTRO .. "We're looking for a Hunter. Interested? Happy to answer questions.",
@@ -69,7 +69,9 @@ local function Short(name) return (name or ""):match("^([^%-]+)") or name end
 local function Key(name) return Short(name) end
 
 local function Fill(template, p)
-	local out = template:gsub("{name}", Short(p.name)):gsub("{class}", CLASS_NAME[p.class] or "")
+	local full = Short(p.name)
+	local first = full:match("^(%S+)") or full
+	local out = template:gsub("{first}", first):gsub("{name}", full):gsub("{class}", CLASS_NAME[p.class] or "")
 	if #out > 255 then out = out:sub(1, 255) end
 	return out
 end
@@ -440,7 +442,7 @@ end
 local function BuildMessagesView(v)
 	local t = v:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	t:SetPoint("TOPLEFT", 0, 0)
-	t:SetText("The message each class gets. {name} becomes their name, {class} their class. Max 255 characters.")
+	t:SetText("The message each class gets. {first} = first name, {name} = full name, {class} = class. Max 255 characters.")
 	v.classButtons = {}
 	local list = { "DEFAULT" }
 	for _, c in ipairs(CLASSES) do list[#list + 1] = c end
@@ -560,7 +562,7 @@ local function RefreshMessages(v)
 	if not v.edit:HasFocus() then v.edit:SetText(text) end
 	v.count:SetText(#v.edit:GetText() .. "/255")
 	v.which:SetText(msgClass == "DEFAULT" and "Everyone else" or (ClassColor(msgClass) .. CLASS_NAME[msgClass] .. "|r"))
-	v.preview:SetText("Preview: " .. Fill(v.edit:GetText(), { name = "Thrall", class = msgClass }))
+	v.preview:SetText("Preview: " .. Fill(v.edit:GetText(), { name = "Thrall Saurfang", class = msgClass }))
 end
 
 local function RefreshLog(v)

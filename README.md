@@ -25,7 +25,7 @@ For officers recruiting in game. Left-click its minimap button:
 
 - **Find players:** tick the classes you want and a level range, then press **Search**. Each click runs the next `/who` (the game only allows one per click) and lists players **with no guild**. If a search hits the game's 50-player limit, it splits that search by race so nobody is missed.
 - **Whisper** sends that player the message for their class (hover the button to see it), with a 3-second gap between whispers. **Invite** sends a guild invite; **Hide** drops someone from the list for good.
-- **Messages:** edit the message each class gets. `{name}` becomes their name.
+- **Messages:** edit the message each class gets. `{first}` becomes their first name, `{name}` their full name.
 - **Messaged:** everyone you've whispered, including whispers you typed yourself, and who replied. People you've messaged are marked in the search list, and you can hide them.
 
 Install by hand: put the `AwakeningRecruiter` folder in `World of Warcraft/_forever_/Interface/AddOns/`. Tests: `cd AwakeningRecruiter/tests && python3 ar_test.py ../AwakeningRecruiter.lua`.
