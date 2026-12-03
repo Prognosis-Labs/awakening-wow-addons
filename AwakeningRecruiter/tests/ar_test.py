@@ -54,11 +54,11 @@ return T
 L.execute(r'''
 local T = AwakeningRecruiter_Test
 local d = T.DB()
-assert(d.classes.DRUID and d.classes.HUNTER and d.classes.SHAMAN and not d.classes.MAGE, "default classes")
+assert(d.classes.DRUID and d.classes.HUNTER and not d.classes.SHAMAN, "default classes")
 -- sweep: 3 classes x (60, 55-59)
 T.SearchNext()
 local q, pos = T.queue()
-assert(#q == 6 and pos == 1, "queue "..#q)
+assert(#q == 4 and pos == 1, "queue "..#q)
 assert(sentWho[1] == 'c-"Hunter" 60-60', sentWho[1])
 -- results: 2 unguilded, 1 guilded, me
 whoResults = {
@@ -89,7 +89,7 @@ whoResults = {}
 for i=1,50 do whoResults[i] = {fullName="P"..i, fullGuildName=(i%2==0) and "G" or "", level=58, filename="DRUID", area="X"} end
 T.OnWhoResults()
 local q2, pos2 = T.queue()
-assert(#q2 == 10, "race split added 4: "..#q2)
+assert(#q2 == 8, "race split added 4: "..#q2)
 assert(T.queue()[3].race == "Orc")
 print(T.status())
 -- secret names

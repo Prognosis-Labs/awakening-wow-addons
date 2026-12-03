@@ -7,7 +7,7 @@
 -- (from this addon or by hand) is remembered and marked, so nobody gets whispered twice.
 
 local ADDON = ...
-local VERSION = "1.0.0"
+local VERSION = "1.0.1"
 
 local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 local CLASS_NAME = {
@@ -21,13 +21,11 @@ local RACES = {
 
 local INTRO = "Hey {name}! <Awakening> is a Horde raiding guild: 20-man Mon/Tue 8:45 PM ET from Dec 9, plus 10-mans. "
 local DEFAULT_MESSAGES = {
-	DRUID = INTRO .. "We're looking for a Feral tank or Balance druid. Interested? Happy to answer questions.",
-	HUNTER = INTRO .. "We're looking for a Marksman hunter. Interested? Happy to answer questions.",
-	SHAMAN = INTRO .. "We're looking for another shaman, any spec. Interested? Happy to answer questions.",
-	PALADIN = INTRO .. "We're looking for Holy and Ret paladins. Interested? Happy to answer questions.",
+	DRUID = INTRO .. "We're looking for a Feral tank and a Boomkin. Interested? Happy to answer questions.",
+	HUNTER = INTRO .. "We're looking for a Hunter. Interested? Happy to answer questions.",
 	DEFAULT = INTRO .. "Always happy to add strong players. Interested? Happy to answer questions.",
 }
-local NEED_FIRST = { DRUID = true, HUNTER = true, SHAMAN = true } -- ticked on first use
+local NEED_FIRST = { DRUID = true, HUNTER = true } -- ticked on first use
 
 local WHISPER_COOLDOWN = 3 -- seconds between whispers
 local WHO_TIMEOUT = 6      -- seconds to wait for /who results
