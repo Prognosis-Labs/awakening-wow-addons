@@ -7,7 +7,7 @@
 -- (from this addon or by hand) is remembered and marked, so nobody gets whispered twice.
 
 local ADDON = ...
-local VERSION = "1.0.1"
+local VERSION = "1.0.2"
 
 local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 local CLASS_NAME = {
@@ -230,9 +230,23 @@ local function Whisper(p)
 		return
 	end
 	lastWhisper = GetTime()
+	C_Timer.After(WHISPER_COOLDOWN + 0.1, function() Refresh() end) -- turn the buttons back on when the wait is over
 	SendChatMessage(Fill(MessageFor(p.class), p), "WHISPER", nil, p.name)
 	Remember(p.name, p.class, p.level, "addon")
 	status = "Whispered " .. Short(p.name) .. "."
+	Refresh()
+end
+
+-- For people you messaged somewhere else (Discord, before you had the addon): mark or unmark by hand.
+local function ToggleMarked(p)
+	local d, k = DB(), Key(p.name)
+	if d.contacted[k] then
+		d.contacted[k] = nil
+		status = Short(p.name) .. " is no longer marked as messaged."
+	else
+		Remember(p.name, p.class, p.level, "marked")
+		status = Short(p.name) .. " marked as messaged."
+	end
 	Refresh()
 end
 
@@ -374,7 +388,7 @@ local function BuildSearchView(v)
 		f:SetPoint("TOPLEFT", x, -152)
 		f:SetText(text)
 	end
-	hdr("Name", 4); hdr("Lvl", 150); hdr("Zone", 182); hdr("Messaged", 318)
+	hdr("Name", 4); hdr("Lvl", 142); hdr("Zone", 170); hdr("Messaged", 284)
 
 	v.scroll = CreateFrame("ScrollFrame", "AwakeningRecruiterScroll", v, "FauxScrollFrameTemplate")
 	v.scroll:SetPoint("TOPLEFT", 0, -166)
@@ -392,15 +406,23 @@ local function BuildSearchView(v)
 		r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		r.name:SetPoint("LEFT", 4, 0); r.name:SetWidth(144); r.name:SetJustifyH("LEFT")
 		r.level = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		r.level:SetPoint("LEFT", 150, 0)
+		r.level:SetPoint("LEFT", 142, 0)
 		r.zone = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		r.zone:SetPoint("LEFT", 182, 0); r.zone:SetWidth(132); r.zone:SetJustifyH("LEFT")
+		r.zone:SetPoint("LEFT", 170, 0); r.zone:SetWidth(110); r.zone:SetJustifyH("LEFT")
 		r.state = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		r.state:SetPoint("LEFT", 318, 0); r.state:SetWidth(100); r.state:SetJustifyH("LEFT")
-		r.whisper = Button(r, "Whisper", 64, 20); r.whisper:SetPoint("LEFT", 420, 0)
-		r.invite = Button(r, "Invite", 54, 20); r.invite:SetPoint("LEFT", r.whisper, "RIGHT", 2, 0)
-		r.skip = Button(r, "Hide", 46, 20); r.skip:SetPoint("LEFT", r.invite, "RIGHT", 2, 0)
+		r.state:SetPoint("LEFT", 284, 0); r.state:SetWidth(90); r.state:SetJustifyH("LEFT")
+		r.whisper = Button(r, "Whisper", 58, 20); r.whisper:SetPoint("LEFT", 376, 0)
+		r.mark = Button(r, "Mark", 52, 20); r.mark:SetPoint("LEFT", r.whisper, "RIGHT", 2, 0)
+		r.invite = Button(r, "Invite", 50, 20); r.invite:SetPoint("LEFT", r.mark, "RIGHT", 2, 0)
+		r.skip = Button(r, "Hide", 44, 20); r.skip:SetPoint("LEFT", r.invite, "RIGHT", 2, 0)
 		r.whisper:SetScript("OnClick", function() if r.p then Whisper(r.p) end end)
+		r.mark:SetScript("OnClick", function() if r.p then ToggleMarked(r.p) end end)
+		r.mark:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:SetText(r.p and Contacted(r.p.name) and "Unmark: forget that you messaged them" or "Mark as messaged, for people you messaged outside the addon", 1, 1, 1, true)
+			GameTooltip:Show()
+		end)
+		r.mark:SetScript("OnLeave", function() GameTooltip:Hide() end)
 		r.invite:SetScript("OnClick", function() if r.p then Invite(r.p) end end)
 		r.skip:SetScript("OnClick", function() if r.p then Skip(r.p) end end)
 		r.whisper:SetScript("OnEnter", function(self)
@@ -520,6 +542,7 @@ local function RefreshSearch(v)
 				r.state:SetText("|cff808080no|r")
 			end
 			r.whisper:SetText(c and "Again" or "Whisper")
+			r.mark:SetText(c and "Unmark" or "Mark")
 			r.whisper:SetEnabled(not cooling)
 			r.invite:SetEnabled(canInvite)
 			r:Show()
@@ -555,8 +578,8 @@ local function RefreshLog(v)
 		if e then
 			r.k = e.k
 			local c = e.c
-			r.text:SetText(string.format("%s%s|r  %s  messaged %s%s%s", ClassColor(c.class), e.k,
-				c.level and ("lvl " .. c.level) or "", Ago(c.t),
+			r.text:SetText(string.format("%s%s|r  %s  %s %s%s%s", ClassColor(c.class), e.k,
+				c.level and ("lvl " .. c.level) or "", c.via == "marked" and "marked" or "messaged", Ago(c.t),
 				c.replied and "  |cff66ff66replied|r" or "", c.invited and "  invited" or ""))
 			r:Show()
 		else
@@ -723,6 +746,6 @@ end)
 -- For tests
 AwakeningRecruiter_Test = {
 	BuildQueue = BuildQueue, Filter = Filter, Fill = Fill, Visible = Visible, SearchNext = SearchNext,
-	OnWhoResults = OnWhoResults, Whisper = Whisper, results = function() return results end,
+	OnWhoResults = OnWhoResults, Whisper = Whisper, ToggleMarked = ToggleMarked, results = function() return results end,
 	queue = function() return queue, queuePos end, status = function() return status end, DB = DB,
 }

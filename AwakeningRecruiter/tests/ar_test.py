@@ -32,7 +32,7 @@ function wipe(t) for k in pairs(t) do t[k]=nil end end
 function UnitName() return "Prognosis" end
 function UnitFactionGroup() return "Horde" end
 function CanGuildInvite() return true end
-C_Timer = { NewTicker=function(_, fn) ticker=fn end, After=function(_, fn) fn() end }
+C_Timer = { NewTicker=function(_, fn) ticker=fn end, After=function(_, fn) laterCalls=(laterCalls or 0)+1; fn() end }
 sentWho = {}; whoResults = {}
 C_FriendList = { SendWho=function(f) table.insert(sentWho, f) end, SetWhoToUi=function() end,
   GetNumWhoResults=function() return #whoResults end, GetWhoInfo=function(i) return whoResults[i] end }
@@ -80,6 +80,10 @@ T.Whisper(T.results()[2]) -- inside cooldown: refused
 assert(#whispers == 1, "cooldown")
 now = 2004; T.Whisper(T.results()[2]); assert(#whispers == 2)
 assert(d.contacted["Bearman"] and d.contacted["Treeguy"], "remembered")
+-- mark/unmark by hand
+local other = {name="Outsider", class="HUNTER", level=60}
+T.ToggleMarked(other); assert(d.contacted["Outsider"] and d.contacted["Outsider"].via == "marked", "marked")
+T.ToggleMarked(other); assert(not d.contacted["Outsider"], "unmarked")
 -- hide messaged
 d.hideContacted = true; assert(#T.Visible() == 0); d.hideContacted = false
 -- cap: 50 results -> race split
@@ -107,6 +111,8 @@ assert(f.shown, "window shown")
 for _, tab in ipairs(f.tabs) do tab.scripts.OnClick() end
 f.tabs[1].scripts.OnClick()
 -- the minimap button
+-- cooldown re-enables the buttons by itself (a timer refreshes the list)
+assert(laterCalls and laterCalls > 0, "cooldown timer scheduled")
 print("UI OK")
 print("ALL OK")
 ''')

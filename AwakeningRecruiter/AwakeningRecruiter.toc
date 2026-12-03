@@ -2,7 +2,7 @@
 ## Title: Awakening Recruiter
 ## Notes: Finds unguilded players with /who, filtered by class and level, and whispers each one a canned recruiting message for their class. One click per search and per whisper.
 ## Author: Prognosis-Labs
-## Version: 1.0.1
+## Version: 1.0.2
 ## SavedVariables: AwakeningRecruiterDB
 ## IconTexture: Interface\Icons\INV_Misc_GroupNeedMore
 
