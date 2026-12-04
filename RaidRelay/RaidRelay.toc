@@ -1,8 +1,8 @@
 ## Interface: 16001, 16002
 ## Title: RaidRelay
-## Notes: Posts raid attendance, boss drops, loot awards and raid gear to guild chat for the Awakening loot council bot. Replaces LootRelay and AttendanceRelay.
+## Notes: Posts boss drops and loot awards to guild chat for the Awakening loot bot.
 ## Author: Prognosis-Labs
-## Version: 2.9.0
+## Version: 3.0.0
 ## SavedVariables: RaidRelayDB
 ## IconTexture: Interface\Icons\INV_Misc_Note_01
 

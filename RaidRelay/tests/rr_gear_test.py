@@ -1,4 +1,5 @@
-"""Runs RaidRelay.lua against a fake WoW API and checks the gear scan."""
+"""Runs RaidRelay.lua against a fake WoW API (the other tests reuse this harness) and checks that 3.0.0
+sends no attendance or gear lines: only drops and awards."""
 import sys
 from lupa import LuaRuntime
 
@@ -58,57 +59,13 @@ function fire(ev, ...) for _, h in ipairs(handlers) do h(nil, ev, ...) end end
 lua.execute(src.replace("local ADDON = ...", 'local ADDON = "RaidRelay"'))
 g = lua.globals()
 g.fire("ADDON_LOADED", "RaidRelay")
-g.SlashCmdList.RAIDRELAY("gear")
+for cmd in ("gear", "start", "check", "end", "sync"):          # old commands do nothing that posts
+    g.SlashCmdList.RAIDRELAY(cmd)
+g.fire("ENCOUNTER_END", 1, "Pyroguard Emberseer", 1, 10, 1)
+g.fire("GROUP_LEFT")
 g.run_timers()
+g.RaidRelay_Sync()
 sent = [g.sent[i] for i in range(1, len(g.sent) + 1)]
-print("\n".join(sent))
-assert sent[0] == "[GEAR] Prognosis: 1=111 2=0 3=0 5=0 6=0 7=0 8=0 9=0 10=0 11=211 12=212 13=0 14=0 15=0 16=316 17=0 18=0", sent[0]
-assert sent[1].startswith("[GEAR] Xel: 1=121 2=0 3=0 5=125"), sent[1]
-assert len(sent) == 2                       # Faraway out of range
-# second scan: Xel swaps a ring in; only the ring pair is posted
-g.gearOf.raid2[11] = 999
-g.RaidRelayDB.lastScan = None
-g.SlashCmdList.RAIDRELAY("gear")
-g.run_timers()
-sent = [g.sent[i] for i in range(1, len(g.sent) + 1)]
-assert sent[2] == "[GEAR] Xel: 11=999 12=0", sent[2:]
-assert len(sent) == 3
-chat = [g.chat[i] for i in range(1, len(g.chat) + 1)]
-print(chat[-1])
-print("OK")
-
-# automatic triggers: a fresh profile, start the night, then someone joins
-lua.execute("RaidRelayDB = nil; sent = {}; names.raid3 = nil; function GetNumGroupMembers() return names.raid3 and 3 or 2 end")
-g.fire("ADDON_LOADED", "RaidRelay")
-assert g.RaidRelayDB.gearScan == False
-g.RaidRelayDB.gearScan = True
-g.SlashCmdList.RAIDRELAY("start")
-g.run_timers()
-sent = [g.sent[i] for i in range(1, len(g.sent) + 1)]
-assert sent[0].startswith("[ROSTER]") and not any(x.startswith("[GEAR]") for x in sent), sent   # waits for a boss
-lua.execute('names.raid3 = "Early"; gearOf.raid3 = { [1] = 555 }; function CheckInteractDistance() return true end; now = now + 300')
-g.SlashCmdList.RAIDRELAY("check")      # someone joins before the first boss: not scanned yet
-g.run_timers()
-sent = [g.sent[i] for i in range(1, len(g.sent) + 1)]
-assert not any(x.startswith("[GEAR]") for x in sent), sent
-g.fire("ENCOUNTER_END", 1, "Pyroguard Emberseer", 1, 10, 1)   # first boss kill: everyone, in raid gear
-g.run_timers()
-sent = [g.sent[i] for i in range(1, len(g.sent) + 1)]
-assert sum(x.startswith("[GEAR]") for x in sent) == 3, sent
-g.fire("ENCOUNTER_END", 2, "Solakar Flamewreath", 1, 10, 1)   # later kills: no rescan
-g.run_timers()
-assert len(g.sent) == len(sent) or not any(g.sent[i].startswith("[GEAR]") for i in range(len(sent) + 1, len(g.sent) + 1))
-lua.execute('names.raid3 = nil; gearOf.raid3 = nil')
-g.SlashCmdList.RAIDRELAY("check")
-g.run_timers()
-sent = [g.sent[i] for i in range(1, len(g.sent) + 1)]
-lua.execute('names.raid3 = "Newbie"; gearOf.raid3 = { [1] = 777 }; function CheckInteractDistance() return true end; now = now + 600')
-g.SlashCmdList.RAIDRELAY("check")
-g.run_timers()
-new = [g.sent[i] for i in range(len(sent) + 1, len(g.sent) + 1)]
-assert new[0].startswith("[CHANGE]") and new[1].startswith("[GEAR] Newbie: 1=777") and len(new) == 2, new
-g.SlashCmdList.RAIDRELAY("end")
-g.run_timers()
-tail = [g.sent[i] for i in range(len(sent) + len(new) + 1, len(g.sent) + 1)]
-assert any(x.startswith("[RAIDEND]") for x in tail) and not any(x.startswith("[GEAR]") for x in tail), tail   # nobody changed
-print("AUTO OK")
+assert not any(x.startswith(("[ROSTER]", "[CHANGE]", "[RAIDEND]", "[GEAR]")) for x in sent), sent
+assert g.RaidRelayDB.gearScan is None and g.RaidRelayDB.periodic is None
+print("NO ATTENDANCE OK")

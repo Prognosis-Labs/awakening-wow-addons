@@ -4,7 +4,7 @@ local CFG = {
 	db = "RaidRelayDB", title = "RaidRelay", icon = "Interface\\Icons\\INV_Misc_Note_01", angle = 200,
 	left = function() SlashCmdList.RAIDRELAY("") end,
 	right = function() if RaidRelay_Sync then RaidRelay_Sync() end end,
-	lines = { "Left-click: open the menu", "Right-click: Sync with the loot bot (send drops, awards, attendance, gear)" },
+	lines = { "Left-click: open the menu", "Right-click: Sync with the loot bot (send drops and awards)" },
 	-- the menu's "Show minimap button" checkbox calls SlashCmdList.RAIDRELAY("minimap"): toggle it here
 	onLogin = function(refresh)
 		local original = SlashCmdList["RAIDRELAY"]

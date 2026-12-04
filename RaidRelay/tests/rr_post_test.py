@@ -21,13 +21,13 @@ for i in range(1, 15):
 g.runTimersOnly()
 assert len(g.sent) == 0                                   # nothing goes out on its own
 assert g.RaidRelayPostButton is None                      # no floating button any more
-assert len(g.RaidRelayDB.pendingLines) == 15              # kept in saved settings for a reload
+assert len(g.RaidRelayDB.pendingLines) == 14              # kept in saved settings for a reload
 pop = g.RaidRelayPopup
-assert pop.shown and "Drakkisath dropped 14 items" in pop.text.text and "attendance" in pop.text.text, pop.text.text
+assert pop.shown and "Drakkisath dropped 14 items" in pop.text.text, pop.text.text
 pop.post.OnClick(pop.post)                                # the popup's Post button
-assert len(g.sent) == 12 and pop.shown                    # 3 left: the popup stays
+assert len(g.sent) == 12 and pop.shown                    # 2 left: the popup stays
 assert "Drakkisath dropped 2 items" in pop.text.text or "dropped" in pop.text.text, pop.text.text
-g.RaidRelay_Sync()                                        # the Sync press: sends the rest, checks attendance, starts a gear scan
-assert len(g.sent) == 16 and g.sent[16].startswith("[GEAR] Prognosis") and not pop.shown, len(g.sent)   # + the gear scan the first Sync started
+g.RaidRelay_Sync()                                        # the Sync press: sends the rest
+assert len(g.sent) == 14 and not pop.shown, len(g.sent)
 
 print("POPUP OK")

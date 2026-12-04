@@ -37,7 +37,7 @@ lua.execute('locked = false')
 for _ in range(10): g.tick()
 sent = [g.sent[i] for i in range(1, len(g.sent) + 1)]
 print("\n".join(sent))
-assert any(x.startswith("[ROSTER] Grubbis") for x in sent), sent
+assert not any(x.startswith("[ROSTER]") for x in sent), sent
 assert sum(x.startswith("[LOOT] Grubbis") and "Hydrocane" in x for x in sent) == 1, sent
 g.fire("CHAT_MSG_LOOT", "Xel won: " + g.realLink)
 for _ in range(5): g.tick()

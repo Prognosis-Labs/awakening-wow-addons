@@ -4,7 +4,7 @@ Addons made for the **Awakening** guild on WoW: Forever.
 
 ## RaidRelay
 
-The in-game half of our loot council setup. The raid leader runs it: after a boss a small **Sync** box pops up, and one click sends that boss's drops, loot awards (from Gargul or RCLootCouncil) and attendance to guild chat, where our Discord bridge and loot bot pick them up.
+The in-game half of our loot council setup. The raid leader runs it: after a boss a small **Sync** box pops up, and one click sends that boss's drops and loot awards (from Gargul or RCLootCouncil) to guild chat, where our Discord bridge and loot bot pick them up. Attendance and consumables come from Warcraft Logs and gear from Blizzard's API, so RaidRelay only sends drops and awards.
 
 **Not running loot?** Install it, left-click the minimap button, pick **I don't run loot** at the top (your copy then never sends anything), and tick **Hide RaidRelay's lines in my chat window** if you don't want to see them.
 
