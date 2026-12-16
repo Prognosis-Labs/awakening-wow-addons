@@ -6,7 +6,7 @@
 -- Blizzard's API, so RaidRelay doesn't track who is in the raid or what they wear (3.0.0).
 local ADDON = ...
 local PREFIX = "|cff59d6b2RaidRelay|r "
-local DEFAULTS = { enabled = true, mode = "leader", party = false, rcAwards = true, gargulAwards = true,
+local DEFAULTS = { enabled = true, mode = "leader", party = false, rcAwards = true, gargulAwards = true, sendAwards = true,
                    drops = true, minQuality = 3, postSound = true , popup = true , hideLines = false }
 
 local db
@@ -261,6 +261,7 @@ local function postAward(link, id, who, response)
     rolled[id] = rolled[id] > 1 and rolled[id] - 1 or nil
     if not rolled[id] then rollChoice[id] = nil end
   end
+  if db.sendAwards == false then note("award not sent (Send awards is off): %s", who) return end
   post(("[AWARD] %s (id %d) -> %s%s"):format(link, id, who, response and (" (" .. response:gsub("[()]", "") .. ")") or ""))
 end
 
@@ -307,6 +308,9 @@ local onBossLoot
 local function onChatLoot(msg)
   if isSecret(msg) then note("loot chat line hidden") return end
   if not dropRelayOK() then return end
+  -- With master loot, "receives loot" only says whose bags it landed in: usually the loot master collecting
+  -- everything to hand out later. Only Gargul's or RCLootCouncil's announcement is an award then.
+  if lootMethod() then return end
   if not next(pending) then return onBossLoot(msg) end
   if noteRollChoice(msg) then return end
   local who, link
@@ -343,7 +347,7 @@ onBossLoot = function(msg)
   announced[key] = true
   note("backup: %s looted %s from %s", who, link, lastEncounter)
   post(("[LOOT] %s: %s (id %d)"):format(lastEncounter, link, id))
-  post(("[AWARD] %s (id %d) -> %s (looted)"):format(link, id, shortName(who)))
+  if db.sendAwards ~= false then post(("[AWARD] %s (id %d) -> %s (looted)"):format(link, id, shortName(who))) end
 end
 
 -- Award announcements in raid or party chat, from whichever loot addon the master looter uses:
@@ -540,11 +544,17 @@ refreshMenu = function()
   db.minimapShow = not db.minimapHide
   local running = db.mode ~= "never"
   if running then menu.full:Show() menu.lite:Hide() else menu.full:Hide() menu.lite:Show() end
-  menu:SetHeight(running and 600 or 236)
+  menu:SetHeight(running and 624 or 236)
   menu.runBtn:SetText(running and "|cff33ff99> I run loot <|r" or "I run loot")
   menu.noRunBtn:SetText(running and "I don't run loot" or "|cff33ff99> I don't run loot <|r")
   if running then menu.runBtn:LockHighlight() menu.noRunBtn:UnlockHighlight() else menu.noRunBtn:LockHighlight() menu.runBtn:UnlockHighlight() end
-  for _, c in ipairs(menu.checks) do c:SetChecked(db[c.key] and true or false) end
+  for _, c in ipairs(menu.checks) do
+    c:SetChecked(db[c.key] and true or false)
+    if c.key == "gargulAwards" or c.key == "rcAwards" then          -- these two only matter while awards are sent
+      c:SetEnabled(db.sendAwards ~= false)
+      c:SetAlpha(db.sendAwards ~= false and 1 or 0.45)
+    end
+  end
   menu.quality:SetText(QUALITY_LABEL[db.minQuality] or "?")
   menu.mode:SetText(MODES[running and db.mode or "leader"] or "?")
   menu.start:SetText(#queue > 0 and ("Sync now (" .. #queue .. " waiting)") or "Sync now")
@@ -554,7 +564,7 @@ end
 local function buildMenu()
   -- Same frame template as the Nameplates Info menu, which is known to work in this client.
   local f = CreateFrame("Frame", "RaidRelayMenu", UIParent, "BasicFrameTemplateWithInset")
-  f:SetSize(400, 600)
+  f:SetSize(400, 624)
   f:SetPoint("CENTER")
   f:SetFrameStrata("DIALOG")
   f:SetToplevel(true)
@@ -619,9 +629,9 @@ local function buildMenu()
   end)
 
   f.checks = {}
-  local function check_(key, text, y, parent)
+  local function check_(key, text, y, parent, indent)
     local c = CreateFrame("CheckButton", nil, parent or full, "UICheckButtonTemplate")
-    c:SetSize(24, 24) c:SetPoint("TOPLEFT", 16, y)
+    c:SetSize(24, 24) c:SetPoint("TOPLEFT", 16 + (indent or 0), y)
     c.key = key
     local s = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     s:SetPoint("LEFT", c, "RIGHT", 2, 0) s:SetText(text)
@@ -631,22 +641,23 @@ local function buildMenu()
   end
   label("LOOT", -188)
   check_("enabled", "Relay drops and awards (sent to the bot when you Sync)", -200)
-  check_("gargulAwards", "Pass on Gargul's award announcements", -224)
-  check_("rcAwards", "Pass on RCLootCouncil's award announcements", -248)
-  check_("drops", "Announce boss drops", -272)
-  label("Announce drops that are", -308)
-  f.quality = cycle(-308, function() db.minQuality = db.minQuality >= 4 and 2 or db.minQuality + 1 end)
-  label("OTHER", -340)
-  check_("party", "Also run in 5-player groups (for testing)", -352)
+  check_("drops", "Send boss drops", -224)
+  check_("sendAwards", "Send awards (who got what)", -248)
+  check_("gargulAwards", "from Gargul's announcements", -272, nil, 24)
+  check_("rcAwards", "from RCLootCouncil's announcements", -296, nil, 24)
+  label("Send drops that are", -332)
+  f.quality = cycle(-332, function() db.minQuality = db.minQuality >= 4 and 2 or db.minQuality + 1 end)
+  label("OTHER", -364)
+  check_("party", "Also run in 5-player groups (for testing)", -376)
   -- the minimap checkbox is stored as "hide", so map it
   local function minimapBox(y, parent)
     local mm = check_("minimapShow", "Show minimap button", y, parent)
     mm:SetScript("OnClick", function() SlashCmdList.RAIDRELAY("minimap") refreshMenu() end)
   end
-  minimapBox(-376)
-  check_("popup", "Pop up a Sync box when drops or awards are waiting", -400)
-  check_("postSound", "Play a coin sound with it", -424)
-  check_("hideLines", "Hide RaidRelay's lines in my chat window", -448)
+  minimapBox(-400)
+  check_("popup", "Pop up a Sync box when drops or awards are waiting", -424)
+  check_("postSound", "Play a coin sound with it", -448)
+  check_("hideLines", "Hide RaidRelay's lines in my chat window", -472)
   -- the raider's view: just these two
   check_("hideLines", "Hide RaidRelay's lines in my chat window", -54, lite)
   minimapBox(-78, lite)

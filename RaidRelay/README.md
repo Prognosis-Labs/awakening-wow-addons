@@ -32,9 +32,11 @@ You can also Sync from the menu, by right-clicking the minimap button, or with a
 
 ## Loot
 
-- **Announce boss drops.** Each item at or above the chosen quality (rare by default) is posted as `[LOOT] Boss: [item] (id N)`, once per corpse. With master loot, drops come from the master looter's loot window. With group loot or need before greed, they come from the roll window every member gets, and the winner is posted as `[AWARD] ... -> Name (need roll)` or `(greed roll)`.
-- **Pass on Gargul's award announcements.** `[item] was awarded to Name. Congrats!` in raid chat becomes `[AWARD] [item] (id N) -> Name`.
-- **Pass on RCLootCouncil's award announcements.** `<name> was awarded with <item> for <response>!` becomes `[AWARD] [item] (id N) -> Name (Response)`. Without either addon, an `[AWARD]` line is posted when someone loots an announced item.
+- **Send boss drops.** Each item at or above the chosen quality (rare by default) is posted as `[LOOT] Boss: [item] (id N)`, once per corpse. With master loot, drops come from the master looter's loot window. With group loot or need before greed, they come from the roll window every member gets, and the winner is posted as `[AWARD] ... -> Name (need roll)` or `(greed roll)`.
+- **Send awards.** Untick it and RaidRelay sends only drops, never who got what. The bot then learns of awards only if Gargul is set to announce them in guild chat itself, or an officer enters them.
+- **From Gargul's announcements.** `[item] was awarded to Name. Congrats!` in raid chat becomes `[AWARD] [item] (id N) -> Name`.
+- **From RCLootCouncil's announcements.** `<name> was awarded with <item> for <response>!` becomes `[AWARD] [item] (id N) -> Name (Response)`. 
+- **Looting isn't an award with master loot.** When the loot master collects the drops to hand out later, nothing is sent; only Gargul's or RCLootCouncil's announcement counts. With group loot and the other methods, where looting an item means you won it, the winner is still sent.
 
 ## The menu
 
