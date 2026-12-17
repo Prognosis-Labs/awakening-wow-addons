@@ -36,6 +36,7 @@ You can also Sync from the menu, by right-clicking the minimap button, or with a
 - **Send awards.** Untick it and RaidRelay sends only drops, never who got what. The bot then learns of awards only if Gargul is set to announce them in guild chat itself, or an officer enters them.
 - **From Gargul's announcements.** `[item] was awarded to Name. Congrats!` in raid chat becomes `[AWARD] [item] (id N) -> Name`.
 - **Send disenchants.** Gargul's `[item] will be disenchanted by Name` in raid chat becomes `[DE] [item] (id N) by Name`. Gargul never puts that line in guild chat itself, so this works whether or not awards are sent.
+- **Mark off-spec awards.** Gargul's chat lines don't say main or off spec, so RaidRelay reads the off-spec flag from Gargul's own award record. With awards off, it sends `[OS] [item] (id N) -> Name` after Gargul's guild-chat line. With awards on, `(OS)` goes on the award line. Main-spec awards send nothing extra.
 - **From RCLootCouncil's announcements.** `<name> was awarded with <item> for <response>!` becomes `[AWARD] [item] (id N) -> Name (Response)`. 
 - **Looting isn't an award with master loot.** When the loot master collects the drops to hand out later, nothing is sent; only Gargul's or RCLootCouncil's announcement counts. With group loot and the other methods, where looting an item means you won it, the winner is still sent.
 

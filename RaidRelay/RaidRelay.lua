@@ -2,12 +2,13 @@
 -- loot bot reading the bridged guild-chat channel can open each drop and record who won it:
 --   [LOOT] Source: [item] (id N)                 a boss drop (rare and better, or the quality picked in the menu)
 --   [AWARD] [item] (id N) -> Name (Response)     the award line from Gargul or RCLootCouncil in raid chat
+--   [OS] [item] (id N) -> Name                   that award was off spec (Gargul's own award record says so)
 --   [DE] [item] (id N) by Name                   Gargul's "will be disenchanted by" line in raid chat
 -- Drops and awards are all it sends. Attendance and consumables come from Warcraft Logs, and gear from
 -- Blizzard's API, so RaidRelay doesn't track who is in the raid or what they wear (3.0.0).
 local ADDON = ...
 local PREFIX = "|cff59d6b2RaidRelay|r "
-local DEFAULTS = { enabled = true, mode = "leader", party = false, rcAwards = true, gargulAwards = true, sendAwards = true, sendDE = true,
+local DEFAULTS = { enabled = true, mode = "leader", party = false, rcAwards = true, gargulAwards = true, sendAwards = true, sendDE = true, sendOS = true,
                    drops = true, minQuality = 3, postSound = true , popup = true , hideLines = false }
 
 local db
@@ -19,6 +20,7 @@ local bossBatchAt = nil   -- GetTime() of the first drop credited to the last bo
 local announcedAt = {}    -- [itemID] = GetTime() the drop was last posted from a roll or loot window
 local rolled = {}         -- [itemID] = copies being rolled for (group loot / need before greed)
 local rollChoice = {}     -- [itemID] = { [name] = "need" | "greed" }
+local offSpec = {}          -- [itemID .. ":" .. name] = GetTime() Gargul recorded that award as off spec
 local queue = {}            -- lines waiting for a click; the same table as db.pendingLines
 local refreshMenu
 
@@ -136,7 +138,7 @@ local function shouldRelay() return (relayState()) end
 -- ---------- hiding RaidRelay's lines in chat ----------
 -- Like Questie: a chat filter hides RaidRelay's own guild-chat lines in this player's chat window. The lines
 -- still go to guild chat (and from there to Discord); only people running RaidRelay stop seeing them.
-local HIDE = { "^%[LOOT%] ", "^%[AWARD%] ", "^%[DE%] ", "^%[ROSTER%] ", "^%[CHANGE%] ", "^%[RAIDEND%] ", "^%[GEAR%] ", "^%[TEST%] RaidRelay" }
+local HIDE = { "^%[LOOT%] ", "^%[AWARD%] ", "^%[DE%] ", "^%[OS%] ", "^%[ROSTER%] ", "^%[CHANGE%] ", "^%[RAIDEND%] ", "^%[GEAR%] ", "^%[TEST%] RaidRelay" }
 local function hideFilter(_, _, msg)
   if not db or db.hideLines == false or type(msg) ~= "string" or isSecret(msg) then return false end
   for _, p in ipairs(HIDE) do
@@ -262,6 +264,7 @@ local function postAward(link, id, who, response)
     rolled[id] = rolled[id] > 1 and rolled[id] - 1 or nil
     if not rolled[id] then rollChoice[id] = nil end
   end
+  if not response and offSpec[key] and GetTime() - offSpec[key] < 120 then response = "OS" end
   if db.sendAwards == false then note("award not sent (Send awards is off): %s", who) return end
   post(("[AWARD] %s (id %d) -> %s%s"):format(link, id, who, response and (" (" .. response:gsub("[()]", "") .. ")") or ""))
 end
@@ -351,6 +354,38 @@ onBossLoot = function(msg)
   if db.sendAwards ~= false then post(("[AWARD] %s (id %d) -> %s (looted)"):format(link, id, shortName(who))) end
 end
 
+-- Gargul's chat lines never say main or off spec, but it tells other addons about each award, with an off-spec
+-- flag. When RaidRelay sends the award itself, the flag goes on that line. Otherwise Gargul's own guild-chat line
+-- records the award and an [OS] line marks it off spec. Main-spec awards need nothing: that's what the bot assumes.
+local function onGargulAward(entry)
+  if not db or type(entry) ~= "table" or entry.OS ~= true or db.sendOS == false then return end
+  local link, who = entry.itemLink, entry.awardedTo
+  if type(link) ~= "string" or type(who) ~= "string" or isSecret(link) or isSecret(who) then return end
+  if not shouldRelay() or who:find("|", 1, true) then return end                        -- "||de||" is a disenchant
+  if entry.timestamp and time() - entry.timestamp > 12 * 3600 then return end           -- an old award being synced
+  local id = itemID(link)
+  who = shortName(who)
+  if not id or not who then return end
+  local key = id .. ":" .. who
+  if offSpec[key] and GetTime() - offSpec[key] < 5 then return end
+  offSpec[key] = GetTime()
+  if db.sendAwards ~= false and db.gargulAwards then return end                          -- postAward adds it to the award
+  post(("[OS] %s (id %d) -> %s"):format(link, id, who))
+end
+
+local function hookGargul()
+  local events = type(Gargul) == "table" and Gargul.Events
+  if type(events) ~= "table" or type(events.register) ~= "function" then return end
+  for _, ev in ipairs({ "GL.ITEM_AWARDED", "GL.ITEM_AWARD_EDITED" }) do
+    local ok, err = pcall(events.register, events, "RaidRelay" .. ev, ev, function(_, entry)
+      local fine, why = pcall(onGargulAward, entry)                                       -- never break Gargul's own award
+      if not fine then note("ERROR reading a Gargul award: %s", why) end
+    end)
+    if not ok then note("could not listen to Gargul: %s", err) return end
+  end
+  note("listening to Gargul's awards")
+end
+
 -- Award announcements in raid or party chat, from whichever loot addon the master looter uses:
 --   RCLootCouncil: "<name> was awarded with <item> for <response>!"
 --   Gargul:        "<item> was awarded to <name>. Congrats!"  (or "... to <name> for <response>. Congrats!")
@@ -414,21 +449,23 @@ local popup
 -- they stay in the menu's Sync button until sent or cleared.
 local function offered() return db.promptedUpTo or 0 end
 local function summary()
-  local loot, award, de, other, boss = 0, 0, 0, 0, nil
+  local loot, award, de, os, other, boss = 0, 0, 0, 0, 0, nil
   for _, line in ipairs(queue) do
     if line:find("^%[LOOT%]") then
       loot = loot + 1
       boss = boss or line:match("^%[LOOT%] (.-):")
     elseif line:find("^%[AWARD%]") then award = award + 1
     elseif line:find("^%[DE%]") then de = de + 1
+    elseif line:find("^%[OS%]") then os = os + 1
     else other = other + 1 end
   end
   local parts = {}
   if loot > 0 then parts[#parts + 1] = (boss and boss ~= "Trash" and (boss .. " dropped ") or "") .. loot .. (loot == 1 and " item" or " items") end
   if award > 0 then parts[#parts + 1] = award .. (award == 1 and " award" or " awards") end
   if de > 0 then parts[#parts + 1] = de .. (de == 1 and " disenchant" or " disenchants") end
+  if os > 0 then parts[#parts + 1] = os .. " off-spec " .. (os == 1 and "award" or "awards") end
   if other > 0 then parts[#parts + 1] = other .. (other == 1 and " other line" or " other lines") end
-  return table.concat(parts, ", "), loot + award + de
+  return table.concat(parts, ", "), loot + award + de + os
 end
 
 local function clearQueue()
@@ -558,7 +595,7 @@ refreshMenu = function()
   db.minimapShow = not db.minimapHide
   local running = db.mode ~= "never"
   if running then menu.full:Show() menu.lite:Hide() else menu.full:Hide() menu.lite:Show() end
-  menu:SetHeight(running and 648 or 236)
+  menu:SetHeight(running and 672 or 236)
   menu.runBtn:SetText(running and "|cff33ff99> I run loot <|r" or "I run loot")
   menu.noRunBtn:SetText(running and "I don't run loot" or "|cff33ff99> I don't run loot <|r")
   if running then menu.runBtn:LockHighlight() menu.noRunBtn:UnlockHighlight() else menu.noRunBtn:LockHighlight() menu.runBtn:UnlockHighlight() end
@@ -578,7 +615,7 @@ end
 local function buildMenu()
   -- Same frame template as the Nameplates Info menu, which is known to work in this client.
   local f = CreateFrame("Frame", "RaidRelayMenu", UIParent, "BasicFrameTemplateWithInset")
-  f:SetSize(400, 648)
+  f:SetSize(400, 672)
   f:SetPoint("CENTER")
   f:SetFrameStrata("DIALOG")
   f:SetToplevel(true)
@@ -660,19 +697,20 @@ local function buildMenu()
   check_("gargulAwards", "from Gargul's announcements", -272, nil, 24)
   check_("rcAwards", "from RCLootCouncil's announcements", -296, nil, 24)
   check_("sendDE", "Send disenchants (from Gargul)", -320)
-  label("Send drops that are", -356)
-  f.quality = cycle(-356, function() db.minQuality = db.minQuality >= 4 and 2 or db.minQuality + 1 end)
-  label("OTHER", -388)
-  check_("party", "Also run in 5-player groups (for testing)", -400)
+  check_("sendOS", "Mark off-spec awards (from Gargul)", -344)
+  label("Send drops that are", -380)
+  f.quality = cycle(-380, function() db.minQuality = db.minQuality >= 4 and 2 or db.minQuality + 1 end)
+  label("OTHER", -412)
+  check_("party", "Also run in 5-player groups (for testing)", -424)
   -- the minimap checkbox is stored as "hide", so map it
   local function minimapBox(y, parent)
     local mm = check_("minimapShow", "Show minimap button", y, parent)
     mm:SetScript("OnClick", function() SlashCmdList.RAIDRELAY("minimap") refreshMenu() end)
   end
-  minimapBox(-424)
-  check_("popup", "Pop up a Sync box when drops or awards are waiting", -448)
-  check_("postSound", "Play a coin sound with it", -472)
-  check_("hideLines", "Hide RaidRelay's lines in my chat window", -496)
+  minimapBox(-448)
+  check_("popup", "Pop up a Sync box when drops or awards are waiting", -472)
+  check_("postSound", "Play a coin sound with it", -496)
+  check_("hideLines", "Hide RaidRelay's lines in my chat window", -520)
   -- the raider's view: just these two
   check_("hideLines", "Hide RaidRelay's lines in my chat window", -54, lite)
   minimapBox(-78, lite)
@@ -753,7 +791,7 @@ handle = (function(_, event, a, b, _, _, e)
       wipe(db.pendingLines)                     -- last night's drops would open stale loot cards
     end
     queue = db.pendingLines
-    C_Timer.After(2, function() refreshPostButton() end)
+    C_Timer.After(2, function() refreshPostButton() hookGargul() end)     -- by then every addon has loaded
     note("loaded RaidRelay %s", C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version") or "?")
     if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(60, function() refreshPostButton() end) end
   elseif not db then return
