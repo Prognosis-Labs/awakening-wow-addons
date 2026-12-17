@@ -414,19 +414,21 @@ local popup
 -- they stay in the menu's Sync button until sent or cleared.
 local function offered() return db.promptedUpTo or 0 end
 local function summary()
-  local loot, award, other, boss = 0, 0, 0, nil
+  local loot, award, de, other, boss = 0, 0, 0, 0, nil
   for _, line in ipairs(queue) do
     if line:find("^%[LOOT%]") then
       loot = loot + 1
       boss = boss or line:match("^%[LOOT%] (.-):")
     elseif line:find("^%[AWARD%]") then award = award + 1
+    elseif line:find("^%[DE%]") then de = de + 1
     else other = other + 1 end
   end
   local parts = {}
   if loot > 0 then parts[#parts + 1] = (boss and boss ~= "Trash" and (boss .. " dropped ") or "") .. loot .. (loot == 1 and " item" or " items") end
   if award > 0 then parts[#parts + 1] = award .. (award == 1 and " award" or " awards") end
+  if de > 0 then parts[#parts + 1] = de .. (de == 1 and " disenchant" or " disenchants") end
   if other > 0 then parts[#parts + 1] = other .. (other == 1 and " other line" or " other lines") end
-  return table.concat(parts, ", "), loot + award
+  return table.concat(parts, ", "), loot + award + de
 end
 
 local function clearQueue()

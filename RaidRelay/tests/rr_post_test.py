@@ -30,4 +30,9 @@ assert "Drakkisath dropped 2 items" in pop.text.text or "dropped" in pop.text.te
 g.RaidRelay_Sync()                                        # the Sync press: sends the rest
 assert len(g.sent) == 14 and not pop.shown, len(g.sent)
 
+# a disenchant on its own opens the popup too
+g.fire("CHAT_MSG_RAID_LEADER", "{rt3} Gargul : |cnIQ3:|Hitem:278918::::::::60|h[Gemcutter's Grips]|h|r will be disenchanted by Cassin Forever")
+g.runTimersOnly()
+assert pop.shown and "1 disenchant" in pop.text.text, pop.text.text
+
 print("POPUP OK")
