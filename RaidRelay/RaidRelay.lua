@@ -2,11 +2,12 @@
 -- loot bot reading the bridged guild-chat channel can open each drop and record who won it:
 --   [LOOT] Source: [item] (id N)                 a boss drop (rare and better, or the quality picked in the menu)
 --   [AWARD] [item] (id N) -> Name (Response)     the award line from Gargul or RCLootCouncil in raid chat
+--   [DE] [item] (id N) by Name                   Gargul's "will be disenchanted by" line in raid chat
 -- Drops and awards are all it sends. Attendance and consumables come from Warcraft Logs, and gear from
 -- Blizzard's API, so RaidRelay doesn't track who is in the raid or what they wear (3.0.0).
 local ADDON = ...
 local PREFIX = "|cff59d6b2RaidRelay|r "
-local DEFAULTS = { enabled = true, mode = "leader", party = false, rcAwards = true, gargulAwards = true, sendAwards = true,
+local DEFAULTS = { enabled = true, mode = "leader", party = false, rcAwards = true, gargulAwards = true, sendAwards = true, sendDE = true,
                    drops = true, minQuality = 3, postSound = true , popup = true , hideLines = false }
 
 local db
@@ -135,7 +136,7 @@ local function shouldRelay() return (relayState()) end
 -- ---------- hiding RaidRelay's lines in chat ----------
 -- Like Questie: a chat filter hides RaidRelay's own guild-chat lines in this player's chat window. The lines
 -- still go to guild chat (and from there to Discord); only people running RaidRelay stop seeing them.
-local HIDE = { "^%[LOOT%] ", "^%[AWARD%] ", "^%[ROSTER%] ", "^%[CHANGE%] ", "^%[RAIDEND%] ", "^%[GEAR%] ", "^%[TEST%] RaidRelay" }
+local HIDE = { "^%[LOOT%] ", "^%[AWARD%] ", "^%[DE%] ", "^%[ROSTER%] ", "^%[CHANGE%] ", "^%[RAIDEND%] ", "^%[GEAR%] ", "^%[TEST%] RaidRelay" }
 local function hideFilter(_, _, msg)
   if not db or db.hideLines == false or type(msg) ~= "string" or isSecret(msg) then return false end
   for _, p in ipairs(HIDE) do
@@ -356,6 +357,17 @@ end
 local function onGroupChat(msg)
   if not msg or isSecret(msg) or not shouldRelay() then return end
   if msg:sub(1, 1) == "(" then return end            -- RC's "(Test) ..." and "(Change Award) ..." lines
+  -- Gargul announces a disenchant in raid chat only, never in guild chat, so it's passed on even when awards aren't.
+  -- Its chat lines start with a raid icon and "Gargul :", so this looks for the item anywhere in the line.
+  if db.sendDE ~= false then
+    local link, who = msg:match("(|c.-|h|r) will be disenchanted by (.+)$")
+    local id = itemID(link)
+    if id then
+      if pending[id] then pending[id] = pending[id] > 1 and pending[id] - 1 or nil end
+      post(("[DE] %s (id %d) by %s"):format(link, id, shortName((who:gsub("%s+$", "")))))
+      return
+    end
+  end
   if db.gargulAwards then
     local link, rest = msg:match("^%s*(|c.-|h|r) was awarded to (.-)%.%s*Congrats!%s*$")
     local id = itemID(link)
@@ -544,7 +556,7 @@ refreshMenu = function()
   db.minimapShow = not db.minimapHide
   local running = db.mode ~= "never"
   if running then menu.full:Show() menu.lite:Hide() else menu.full:Hide() menu.lite:Show() end
-  menu:SetHeight(running and 624 or 236)
+  menu:SetHeight(running and 648 or 236)
   menu.runBtn:SetText(running and "|cff33ff99> I run loot <|r" or "I run loot")
   menu.noRunBtn:SetText(running and "I don't run loot" or "|cff33ff99> I don't run loot <|r")
   if running then menu.runBtn:LockHighlight() menu.noRunBtn:UnlockHighlight() else menu.noRunBtn:LockHighlight() menu.runBtn:UnlockHighlight() end
@@ -564,7 +576,7 @@ end
 local function buildMenu()
   -- Same frame template as the Nameplates Info menu, which is known to work in this client.
   local f = CreateFrame("Frame", "RaidRelayMenu", UIParent, "BasicFrameTemplateWithInset")
-  f:SetSize(400, 624)
+  f:SetSize(400, 648)
   f:SetPoint("CENTER")
   f:SetFrameStrata("DIALOG")
   f:SetToplevel(true)
@@ -645,19 +657,20 @@ local function buildMenu()
   check_("sendAwards", "Send awards (who got what)", -248)
   check_("gargulAwards", "from Gargul's announcements", -272, nil, 24)
   check_("rcAwards", "from RCLootCouncil's announcements", -296, nil, 24)
-  label("Send drops that are", -332)
-  f.quality = cycle(-332, function() db.minQuality = db.minQuality >= 4 and 2 or db.minQuality + 1 end)
-  label("OTHER", -364)
-  check_("party", "Also run in 5-player groups (for testing)", -376)
+  check_("sendDE", "Send disenchants (from Gargul)", -320)
+  label("Send drops that are", -356)
+  f.quality = cycle(-356, function() db.minQuality = db.minQuality >= 4 and 2 or db.minQuality + 1 end)
+  label("OTHER", -388)
+  check_("party", "Also run in 5-player groups (for testing)", -400)
   -- the minimap checkbox is stored as "hide", so map it
   local function minimapBox(y, parent)
     local mm = check_("minimapShow", "Show minimap button", y, parent)
     mm:SetScript("OnClick", function() SlashCmdList.RAIDRELAY("minimap") refreshMenu() end)
   end
-  minimapBox(-400)
-  check_("popup", "Pop up a Sync box when drops or awards are waiting", -424)
-  check_("postSound", "Play a coin sound with it", -448)
-  check_("hideLines", "Hide RaidRelay's lines in my chat window", -472)
+  minimapBox(-424)
+  check_("popup", "Pop up a Sync box when drops or awards are waiting", -448)
+  check_("postSound", "Play a coin sound with it", -472)
+  check_("hideLines", "Hide RaidRelay's lines in my chat window", -496)
   -- the raider's view: just these two
   check_("hideLines", "Hide RaidRelay's lines in my chat window", -54, lite)
   minimapBox(-78, lite)

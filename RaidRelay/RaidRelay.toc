@@ -2,7 +2,7 @@
 ## Title: RaidRelay
 ## Notes: Posts boss drops and loot awards to guild chat for the Awakening loot bot.
 ## Author: Prognosis-Labs
-## Version: 3.1.0
+## Version: 3.2.0
 ## SavedVariables: RaidRelayDB
 ## IconTexture: Interface\Icons\INV_Misc_Note_01
 
