@@ -1,7 +1,9 @@
 -- RaidRelay: passes the raid's boss drops and loot awards to guild chat in a fixed format, so the Awakening
 -- loot bot reading the bridged guild-chat channel can open each drop and record who won it:
 --   [LOOT] Source: [item] (id N)                 a boss drop (rare and better, or the quality picked in the menu)
---   [AWARD] [item] (id N) -> Name (Response)     the award line from Gargul or RCLootCouncil in raid chat
+--   [AWARD] [item] (id N) -> Name (Response) @T  an award: from Gargul's own award record (every award, whichever
+--                                                window it came from; T is when Gargul recorded it), or from
+--                                                Gargul's or RCLootCouncil's award line in raid chat
 --   [OS] [item] (id N) -> Name                   that award was off spec (Gargul's own award record says so)
 --   [DE] [item] (id N) by Name                   Gargul's "will be disenchanted by" line in raid chat
 -- Drops and awards are all it sends. Attendance and consumables come from Warcraft Logs, and gear from
@@ -253,7 +255,7 @@ local function onLootRoll(rollID, tries)
   post(("[LOOT] %s: %s (id %d)"):format(sourceName(), link, id))
 end
 
-local function postAward(link, id, who, response)
+local function postAward(link, id, who, response, ts)
   local key = id .. ":" .. who
   if recentAward[key] and GetTime() - recentAward[key] < 120 then return end   -- the other source already reported it
   recentAward[key] = GetTime()
@@ -266,7 +268,8 @@ local function postAward(link, id, who, response)
   end
   if not response and offSpec[key] and GetTime() - offSpec[key] < 120 then response = "OS" end
   if db.sendAwards == false then note("award not sent (Send awards is off): %s", who) return end
-  post(("[AWARD] %s (id %d) -> %s%s"):format(link, id, who, response and (" (" .. response:gsub("[()]", "") .. ")") or ""))
+  post(("[AWARD] %s (id %d) -> %s%s%s"):format(link, id, who, response and (" (" .. response:gsub("[()]", "") .. ")") or "",
+                                             ts and (" @%d"):format(ts) or ""))
 end
 
 -- Turn the client's "%s receives loot: %s." strings into Lua patterns.
@@ -354,11 +357,14 @@ onBossLoot = function(msg)
   if db.sendAwards ~= false then post(("[AWARD] %s (id %d) -> %s (looted)"):format(link, id, shortName(who))) end
 end
 
--- Gargul's chat lines never say main or off spec, but it tells other addons about each award, with an off-spec
--- flag. When RaidRelay sends the award itself, the flag goes on that line. Otherwise Gargul's own guild-chat line
--- records the award and an [OS] line marks it off spec. Main-spec awards need nothing: that's what the bot assumes.
-local function onGargulAward(entry)
-  if not db or type(entry) ~= "table" or entry.OS ~= true or db.sendOS == false then return end
+-- Gargul tells other addons about every award it records, whichever window it came from: the roll pane, the
+-- Award window, loot council, or an item handed out from the bags. Its own chat lines don't cover all of those
+-- (its guild-chat line only goes out when the winner is in the raid and their guild shows), so the award goes to
+-- the bot from this record, with Gargul's off-spec flag on it and the time Gargul recorded it. Gargul's raid-chat
+-- line for the same award comes a moment later and is skipped as already sent. With "Send awards" off, only an
+-- [OS] line goes out, for Gargul's own guild-chat line to pair with.
+local function onGargulAward(entry, edited)
+  if not db or type(entry) ~= "table" then return end
   local link, who = entry.itemLink, entry.awardedTo
   if type(link) ~= "string" or type(who) ~= "string" or isSecret(link) or isSecret(who) then return end
   if not shouldRelay() or who:find("|", 1, true) then return end                        -- "||de||" is a disenchant
@@ -367,10 +373,49 @@ local function onGargulAward(entry)
   who = shortName(who)
   if not id or not who then return end
   local key = id .. ":" .. who
-  if offSpec[key] and GetTime() - offSpec[key] < 5 then return end
+  local isOS = entry.OS == true and db.sendOS ~= false
+  if db.sendAwards ~= false and db.gargulAwards then
+    if edited then                                                                       -- the award went out already
+      if isOS and not (offSpec[key] and GetTime() - offSpec[key] < 5) then
+        offSpec[key] = GetTime()
+        post(("[OS] %s (id %d) -> %s"):format(link, id, who))
+      end
+      return
+    end
+    if isOS then offSpec[key] = GetTime() end
+    postAward(link, id, who, isOS and "OS" or nil, tonumber(entry.timestamp) or time())
+    return
+  end
+  if not isOS or (offSpec[key] and GetTime() - offSpec[key] < 5) then return end
   offSpec[key] = GetTime()
-  if db.sendAwards ~= false and db.gargulAwards then return end                          -- postAward adds it to the award
   post(("[OS] %s (id %d) -> %s"):format(link, id, who))
+end
+
+-- The menu's "Resend recent awards" button: every award Gargul recorded in the last RESEND_HOURS hours, oldest
+-- first, each with the time Gargul recorded it, so the bot can catch up on awards it missed. The bot skips any
+-- award it already has (same item, same person, about the same time), so sending one twice does no harm.
+local RESEND_HOURS = 36
+local function resendAwards()
+  local history = type(GargulDB) == "table" and type(GargulDB.AwardHistory) == "table" and GargulDB.AwardHistory
+  if not history then say("|cffff5555Nothing resent:|r Gargul's award history isn't loaded on this character.") return 0 end
+  if not IsInGuild() then say("|cffff5555Nothing resent:|r this character is not in a guild.") return 0 end
+  local since, list = time() - RESEND_HOURS * 3600, {}
+  for _, e in pairs(history) do
+    if type(e) == "table" and type(e.itemLink) == "string" and type(e.awardedTo) == "string"
+       and not e.awardedTo:find("|", 1, true) and tonumber(e.timestamp) and e.timestamp >= since and itemID(e.itemLink) then
+      list[#list + 1] = e
+    end
+  end
+  table.sort(list, function(a, b) return a.timestamp < b.timestamp end)
+  for _, e in ipairs(list) do
+    local id, who = itemID(e.itemLink), shortName(e.awardedTo)
+    local os_ = e.OS == true and db.sendOS ~= false
+    post(("[AWARD] %s (id %d) -> %s%s @%d"):format(e.itemLink, id, who, os_ and " (OS)" or "", e.timestamp))
+  end
+  note("resend: %d award(s) from Gargul's history", #list)
+  if #list == 0 then say(("no Gargul awards in the last %d hours to resend."):format(RESEND_HOURS))
+  else say(("%d award%s from the last %d hours queued. Press Sync to send them."):format(#list, #list == 1 and "" or "s", RESEND_HOURS)) end
+  return #list
 end
 
 local function hookGargul()
@@ -378,7 +423,7 @@ local function hookGargul()
   if type(events) ~= "table" or type(events.register) ~= "function" then return end
   for _, ev in ipairs({ "GL.ITEM_AWARDED", "GL.ITEM_AWARD_EDITED" }) do
     local ok, err = pcall(events.register, events, "RaidRelay" .. ev, ev, function(_, entry)
-      local fine, why = pcall(onGargulAward, entry)                                       -- never break Gargul's own award
+      local fine, why = pcall(onGargulAward, entry, ev == "GL.ITEM_AWARD_EDITED")                                       -- never break Gargul's own award
       if not fine then note("ERROR reading a Gargul award: %s", why) end
     end)
     if not ok then note("could not listen to Gargul: %s", err) return end
@@ -439,6 +484,7 @@ local function sync()
   refreshPostButton()
 end
 RaidRelay_Sync = function() sync() end
+RaidRelay_ResendAwards = function() return resendAwards() end   -- the menu's Resend recent awards button
 RaidRelay_Flush = flush                         -- send waiting lines only (used by the tests)
 function RaidRelay_PostNow() sync() end         -- the key binding
 
@@ -694,7 +740,7 @@ local function buildMenu()
   check_("enabled", "Relay drops and awards (sent to the bot when you Sync)", -200)
   check_("drops", "Send boss drops", -224)
   check_("sendAwards", "Send awards (who got what)", -248)
-  check_("gargulAwards", "from Gargul's announcements", -272, nil, 24)
+  check_("gargulAwards", "from Gargul (every award it records)", -272, nil, 24)
   check_("rcAwards", "from RCLootCouncil's announcements", -296, nil, 24)
   check_("sendDE", "Send disenchants (from Gargul)", -320)
   check_("sendOS", "Mark off-spec awards (from Gargul)", -344)
@@ -716,6 +762,7 @@ local function buildMenu()
   minimapBox(-78, lite)
 
   f.start = button("Sync now", 175, "BOTTOMLEFT", 20, 46, function() sync() end)
+  button("Resend recent awards", 175, "BOTTOMLEFT", 20, 16, function() resendAwards() end)
   button("Send test line", 175, "BOTTOMRIGHT", -20, 16, testLine)
   f.clearBtn = button("Clear waiting lines", 175, "BOTTOMRIGHT", -20, 46, function() end)
   confirmClick(f.clearBtn, "Clear waiting lines", function() clearQueue() refreshMenu() end)
@@ -784,6 +831,7 @@ handle = (function(_, event, a, b, _, _, e)
     if not db.dropsDefaultV11 then db.drops = true db.dropsDefaultV11 = true end -- 1.1.0: drops on by default
     if not db.v300 then db.periodic, db.gearScan, db.session, db.nights, db.gear, db.gearPosted, db.lastScan, db.v300 = nil, nil, nil, nil, nil, nil, nil, true end   -- 3.0.0: drops and awards only
     if not db.uiV251 then db.postSound, db.syncButton, db.uiV251 = true, nil, true end   -- 2.5.1: coin sound, no floating button
+    if not db.v340 then db.sendAwards, db.gargulAwards, db.v340 = true, true, true end   -- 3.4.0: awards come from Gargul's award record
     addChatFilter("CHAT_MSG_GUILD")
     db.pendingLines = db.pendingLines or {}
     if db.pendingSince and time() - db.pendingSince > 12 * 3600 and #db.pendingLines > 0 then

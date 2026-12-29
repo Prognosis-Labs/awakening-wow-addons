@@ -23,7 +23,7 @@ g.RaidRelayDB.sendAwards = True
 n = len(lines())
 g.award(L(1), "Drahlz Furreal", True)
 g.fire("CHAT_MSG_RAID", f"{L(1)} was awarded to Drahlz Furreal. Congrats!")
-assert lines()[n:] == [f"[AWARD] {L(1)} (id 101) -> Drahlz Furreal (OS)"], lines()[n:]
+assert lines()[n:] == [f"[AWARD] {L(1)} (id 101) -> Drahlz Furreal (OS) @1800000000"], lines()[n:]
 g.RaidRelayDB.sendAwards, g.RaidRelayDB.sendOS = False, False
 n = len(lines())
 g.award(L(1), "Ni Hoo", True)
